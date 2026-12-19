@@ -161,10 +161,10 @@ class CategoryHooks:
             self.actions.teach(record, spam=True)
         elif action == "teach-ham":
             self.actions.teach(record, spam=False)
-        elif action == "allow-address":
-            self.actions.allowlist("address", record["from_addr"], record["message_id"])
-        elif action == "allow-domain":
-            self.actions.allowlist("domain", record["from_addr"], record["message_id"])
+        elif action in ("allow-address", "allow-domain"):
+            # allowlist first, then (from Deleted Items or quarantine) back to Junk; the category change goes on the id the move returned
+            _, new_id, _ = self.actions.allow("address" if action == "allow-address" else "domain", record, record["message_id"])
+            return new_id, True
         elif record["folder"] == "junkemail":  # already in Junk: nothing to do but drop the category
             return record["message_id"], False
         else:

@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from outlook_junk_filter.ui import logreader
 from outlook_junk_filter.ui.history import History
 from outlook_junk_filter.ui.rules import Rules
-from test_ui_batch import M1, M2, M3, post
+from test_ui_batch import M1, M2, M3, M4, post
 from test_ui_logreader import rec, write
 from test_ui_server import actions_log, request, web  # noqa: F401
 
@@ -106,10 +106,43 @@ def test_batch_allowlist_writes_the_entry_and_records_the_message(web):
     assert entries[0]["message_id"] == "NEW1" and entries[0]["target"] == "*@phish.example"
 
 
-def test_batch_allowlist_of_the_same_domain_twice_is_skipped(web):
-    write(web.ctx.log_dir, "decisions.jsonl.3", [rec(5, from_addr="evil@phish.example", ts="2026-11-03T10:00:00Z")])
-    status, _, body = post(web, [M1, "2026-11-03T10:00:00Z|M5"], "allow-domain")
+def test_batch_allowlist_of_the_same_domain_twice_is_skipped_when_nothing_needs_moving(web):
+    write(web.ctx.log_dir, "decisions.jsonl.3", [
+        rec(5, from_addr="evil@phish.example", ts="2026-11-03T10:00:00Z"),
+        rec(7, from_addr="again@phish.example", ts="2026-11-03T10:00:01Z"),
+    ])  # both still in Junk
+    status, _, body = post(web, ["2026-11-03T10:00:00Z|M5", "2026-11-03T10:00:01Z|M7"], "allow-domain")
     assert status == 200 and "1 done, 1 not done" in body and "more than once" in body
+    assert web.graph.moves == []
+
+
+def test_batch_allowlist_moves_every_selected_message_back_to_junk_even_from_one_domain(web):
+    write(web.ctx.log_dir, "decisions.jsonl.3", [
+        rec(5, from_addr="evil@phish.example", ts="2026-11-03T10:00:00Z", folder="Quarantined", current_message_id="NEW5"),
+    ])
+    status, _, body = post(web, [M1, "2026-11-03T10:00:00Z|M5", M4], "allow-domain")
+    assert status == 200 and "Allowlist sender domain: 3 done, 0 not done" in body  # M4 (other domain, in Junk) is allowlisted but not moved
+    assert web.graph.moves == [("NEW1", "junkemail"), ("NEW5", "junkemail")]
+    assert web.restored.contains("<1@x.invalid>") and web.restored.contains("<5@x.invalid>")
+
+
+def test_single_allowlist_from_deleted_items_moves_the_message_back_to_junk(web):
+    status, _, body = post(web, [M2], "allow-address")
+    assert status == 200 and "1 done" in body
+    assert web.graph.moves == [("NEW2", "junkemail")]
+    assert "whitelist_auth" in (web.config / "ojf-allowlist.cf").read_text(encoding="utf-8")
+
+
+def test_allowlist_from_junk_does_not_move_anything(web):
+    post(web, [M4], "allow-address")
+    assert web.graph.moves == []
+
+
+def test_a_failed_move_after_the_allowlist_says_so_and_keeps_the_entry(web):
+    web.graph.gone = True
+    status, _, body = post(web, [M2], "allow-address")
+    assert "0 done, 1 not done" in body and "could not be moved back to Junk" in body
+    assert "whitelist_auth" in (web.config / "ojf-allowlist.cf").read_text(encoding="utf-8")
 
 
 def test_batch_allowlist_refuses_a_sender_that_is_not_a_plain_address(web):

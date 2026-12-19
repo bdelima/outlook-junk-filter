@@ -371,8 +371,8 @@ ACTION_TEXT = {
     "teach-ham": "Teach Bayes that this message is not spam",
     "restore-junk": "Move this message back to Junk (the job will keep it)",
     "restore-inbox": "Move this message to the Inbox (the job will keep it)",
-    "allow-address": "Allowlist this sender address",
-    "allow-domain": "Allowlist this sender's whole domain",
+    "allow-address": "Allowlist this sender address (a message in Deleted Items or the quarantine folder also goes back to Junk)",
+    "allow-domain": "Allowlist this sender's whole domain (a message in Deleted Items or the quarantine folder also goes back to Junk)",
     "delete-row": "Remove this row from the log (the email in Outlook is not touched; this can't be undone)",
 }
 

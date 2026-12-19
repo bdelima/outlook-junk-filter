@@ -155,6 +155,22 @@ class Actions:
         self._record("allowlist", message_id, entry)
         return f"Allowlisted {entry}. It takes effect on the next scoring pass."
 
+    def allow(self, kind: str, record: dict, message_id: str = "") -> tuple:
+        """Allowlist the sender, then put the message back in Junk if it is in Deleted Items or the quarantine folder.
+
+        Returns (what to tell the person, the message's id now, whether it was moved). The allowlist comes first and
+        is safe to repeat, so a move that fails leaves the message where it was, at the id the caller still holds.
+        A message already in Junk (or one with nothing left in Outlook) is only allowlisted.
+        """
+        text = self.allowlist(kind, record.get("from_addr", ""), message_id or record.get("current_message_id") or "")
+        if not can_restore(record):
+            return text, record.get("current_message_id") or "", False
+        try:
+            moved, new_id = self.restore_moved(record, "junk")
+        except ActionError as exc:
+            raise ActionError(f"{text} The message could not be moved back to Junk: {exc}") from exc
+        return f"{text} {moved}", new_id, True
+
     # ------------------------------------------------------------------ restore
 
     def restore(self, record: dict, destination: str) -> str:
@@ -231,6 +247,8 @@ class Actions:
             if action == "allow-domain":
                 sender = sender.split("@", 1)[1]
             key = sender if action.startswith("allow-") else target
+            if action.startswith("allow-") and can_restore(record):
+                key = (sender, target)  # every message still in Deleted Items or quarantine goes back to Junk, even from the same sender
             if key in seen:
                 note = "the same sender or domain" if action.startswith("allow-") else "the same message"
                 results.append((record, False, f"Skipped: {note} was selected more than once."))
@@ -238,9 +256,9 @@ class Actions:
             seen.add(key)
             try:
                 if action.startswith("allow-"):
-                    message = self.allowlist(
-                        "domain" if action == "allow-domain" else "address", record.get("from_addr", ""), target or record.get("message_id", "")
-                    )
+                    message = self.allow(
+                        "domain" if action == "allow-domain" else "address", record, target or record.get("message_id", "")
+                    )[0]
                 elif action == "teach-spam":
                     message = self.teach(record, spam=True)
                 elif action == "teach-ham":

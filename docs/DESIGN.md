@@ -1,7 +1,7 @@
 # SpamWatch design
 
 SpamWatch is the product name; the repository, image and environment variables keep the name `outlook-junk-filter` (`OJF_*`).
-This document describes what is built as of **0.13.1**, how the parts fit together, and why they are built that way. For
+This document describes what is built as of **0.14.0**, how the parts fit together, and why they are built that way. For
 deploying and operating it, see the [runbook](RUNBOOK.md). For settings, see the [README](../README.md).
 
 ## Purpose and limits
@@ -222,11 +222,12 @@ behind a reverse proxy.
 | --- | --- | --- |
 | Teach spam / not spam | Re-fetch the message, `sa-learn --spam/--ham` | `actions.jsonl` |
 | Restore to Junk / Inbox | Graph move; add to the restored list | `actions.jsonl` |
-| Allowlist address / domain | Add `whitelist_auth <entry>` to `/config/ojf-allowlist.cf` (counts only when SPF or DKIM passes) | `actions.jsonl` (with the message id) |
+| Allowlist address / domain | Add `whitelist_auth <entry>` to `/config/ojf-allowlist.cf` (counts only when SPF or DKIM passes), then, for a message in Deleted Items or the quarantine folder, move it back to Junk and add it to the restored list. A message in Junk is not moved. The allowlist step comes first and is safe to repeat, so a failed move leaves the entry in place and the message where it was | `actions.jsonl` (an `allowlist` line, plus a `restore` line when it moved) |
 | Delete from log | Hide the row now; remove it from the files at the next prune. **Nothing in Outlook is touched** | `actions.jsonl` (one line per row, or one summary line above 200) |
 
 In a batch, an action runs on the rows it fits and skips the rest with a reason; one failure does not stop the others; a message
-selected twice (or logged twice) is acted on once; allowlist entries are de-duplicated per sender or domain.
+selected twice (or logged twice) is acted on once; allowlist entries are de-duplicated per sender or domain, but every selected message
+that needs moving back to Junk is moved.
 
 *Actions taken* chips are read from `actions.jsonl`. Teach and restore belong to the message id they were done under; an
 allowlist entry shows on every row from that sender.
@@ -286,7 +287,7 @@ created. Each mailbox (each instance) creates the categories in its own mailbox.
 | Category | What the job does |
 |---|---|
 | `Spam`, `Not Spam` | Teach Bayes (as the review page does) and nothing else. Marking one way retires the opposite marker. |
-| `Allow Sender`, `Allow Domain` | Add a `whitelist_auth` line for the address or `*@domain` (an entry counts only when SPF or DKIM passes). |
+| `Allow Sender`, `Allow Domain` | Add a `whitelist_auth` line for the address or `*@domain` (an entry counts only when SPF or DKIM passes). In Deleted Items or the quarantine folder the message is then moved to Junk and added to the restored list, as for `Restore to Junk`; in Junk nothing is moved. Allowlist first, then move: if the move fails the message keeps its id and gets `Failure`, and clearing `Failure` repeats the allowlist step harmlessly. |
 | `Restore to Junk` | In Deleted Items or the quarantine folder: move to Junk and add to the restored list. Already in Junk: only remove the category. |
 | `Spam ✓`, `Not Spam ✓`, `Allow Sender ✓`, `Allow Domain ✓`, `Restore to Junk ✓` | Green done markers, added when the action succeeded (the action category is removed). |
 | `Conflict` | Red. Added, with no action, when a message carries more than one action category. The job removes it once only one is left. |
@@ -373,6 +374,7 @@ healthy), and refreshes silently afterwards. A refresh failure that means the to
 | 0.12.0 | Delete all matching rows; batch actions return to the filtered view |
 | 0.13.0 | Outlook category hooks (train and manage from inside Outlook); `Deleted ✓` on messages the job deletes; new scope `MailboxSettings.ReadWrite` (each mailbox signs in again) |
 | 0.13.1 | A saved sign-in that does not cover a newly added scope (MSAL returns `None`) now starts the device-code sign-in instead of looping on `token refresh failed` |
+| 0.14.0 | Allowlisting a sender or domain (review page, batch, or the `Allow Sender` / `Allow Domain` categories) also moves a message in Deleted Items or the quarantine folder back to Junk |
 
 ## Not built
 

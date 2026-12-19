@@ -312,12 +312,12 @@ def make_handler(ctx: Context):
                 elif action == "restore-inbox":
                     message = ctx.actions.restore(record, "inbox")
                 elif action == "allow-address":
-                    message = ctx.actions.allowlist("address", record.get("from_addr", ""), record.get("current_message_id") or "")
+                    message = ctx.actions.allow("address", record)[0]
                 elif action == "delete-row":
                     message = ctx.actions.delete_row(record)
                     ctx.stats_cache = (0.0, None)
                 elif action == "allow-domain":
-                    message = ctx.actions.allowlist("domain", record.get("from_addr", ""), record.get("current_message_id") or "")
+                    message = ctx.actions.allow("domain", record)[0]
                 else:
                     raise ActionError("Unknown action.")
             except ActionError as exc:
