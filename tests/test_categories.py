@@ -127,6 +127,46 @@ def test_allow_sender_and_allow_domain_write_the_allowlist_and_are_recorded(env)
     assert (env.state / "logs" / "actions.jsonl").read_text().count('"allowlist"') == 2
 
 
+def test_allow_sender_from_deleted_items_allowlists_then_moves_to_junk_and_marks_the_moved_message(env):
+    env.graph.by_folder["deleteditems"] = [tagged(3, "Allow Sender", "Deleted " + TICK, sender="a@good.example")]
+    assert env.hooks.run() == {"done": 1}
+    assert "whitelist_auth a@good.example" in (env.config / "ojf-allowlist.cf").read_text()
+    assert ("move", "AAA3", "junkemail") in env.graph.calls
+    assert env.graph.sets == [("MOVED-AAA3", ["Allow Sender " + TICK])]  # on the id the move returned; no longer "Deleted"
+    assert env.actions._restored.contains("<m3@example.invalid>")  # the job must not move it straight back
+
+
+def test_allow_domain_from_the_quarantine_folder_moves_to_junk_too(env):
+    env.graph.folders["Quarantined"] = "ID-Q"
+    env.graph.by_folder["ID-Q"] = [tagged(4, "Allow Domain", sender="b@fine.example")]
+    env.hooks.run()
+    assert "whitelist_auth *@fine.example" in (env.config / "ojf-allowlist.cf").read_text()
+    assert ("move", "AAA4", "junkemail") in env.graph.calls
+    assert env.graph.sets == [("MOVED-AAA4", ["Allow Domain " + TICK])]
+
+
+def test_allow_sender_on_a_message_already_in_junk_moves_nothing(env):
+    env.graph.by_folder["junkemail"] = [tagged(5, "Allow Sender", sender="c@good.example")]
+    env.hooks.run()
+    assert not [c for c in env.graph.calls if c[0] == "move"]
+    assert env.graph.sets == [("AAA5", ["Allow Sender " + TICK])]
+    assert not env.actions._restored.contains("<m5@example.invalid>")
+
+
+def test_a_failed_move_keeps_the_allowlist_entry_and_puts_failure_on_the_original_id(env):
+    env.graph.by_folder["deleteditems"] = [tagged(6, "Allow Sender", sender="d@good.example")]
+    env.graph.fail_move = True
+    assert env.hooks.run() == {"failed": 1}
+    assert "whitelist_auth d@good.example" in (env.config / "ojf-allowlist.cf").read_text()
+    assert env.graph.sets == [("AAA6", ["Allow Sender", "Failure"])]  # the message did not move, so its id is still good
+    env.graph.fail_move = False
+    env.graph.by_folder["deleteditems"] = [tagged(6, "Allow Sender", sender="d@good.example")]
+    env.graph.sets.clear()
+    env.hooks.run()  # the person cleared Failure: the retry repeats the allowlist step harmlessly and moves it
+    assert (env.config / "ojf-allowlist.cf").read_text().count("whitelist_auth d@good.example") == 1
+    assert env.graph.sets == [("MOVED-AAA6", ["Allow Sender " + TICK])]
+
+
 def test_restore_from_deleted_items_moves_to_junk_and_marks_the_moved_message(env):
     env.graph.by_folder["deleteditems"] = [tagged(3, "Restore to Junk", "Deleted " + TICK)]
     env.hooks.run()

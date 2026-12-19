@@ -117,7 +117,7 @@ After an upgrade that changes scoring (new rules, thresholds), recheck the quara
 | See why a message scored what it did | Hover the score; open the message for every rule and the AI reason |
 | Teach Bayes | Message page or batch: *Teach spam* / *not spam* (the message must still be in Outlook) |
 | Restore a wrongly flagged message | Message page or batch: *Restore to Junk / Inbox* (from quarantine or Deleted Items) |
-| Allowlist a sender | *Allowlist sender address / domain*. Takes effect on the next scoring pass |
+| Allowlist a sender | *Allowlist sender address / domain*. Takes effect on the next scoring pass; a message in Deleted Items or quarantine also goes back to Junk |
 | Act on many rows | Tick rows, **Actions ▾**, choose, confirm; or filter first |
 | Delete history rows | *Delete from log* (batch or single), or *Delete all N matching…* with a filter. Outlook is not touched |
 | Export | *Export CSV* (follows the filters) |

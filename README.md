@@ -167,7 +167,8 @@ in `actions.jsonl`.
 - **Restore** a message from the quarantine folder or Deleted Items to Junk or the Inbox. The job then keeps it and never
   rescores it.
 - **Allowlist** a sender address or domain: adds a `whitelist_auth` line to `/config/ojf-allowlist.cf`, so it counts only when
-  SPF or DKIM passes. Microsoft Safe Links rewrites the links in many messages (see [Safe Links](#safe-links)), which breaks the
+  SPF or DKIM passes. A message in the quarantine folder or Deleted Items also goes back to Junk (and the job keeps it), so an
+  allowed sender's message does not stay deleted; a message already in Junk is not moved. Microsoft Safe Links rewrites the links in many messages (see [Safe Links](#safe-links)), which breaks the
   sender's DKIM signature, so for those messages only SPF can pass.
 - **Delete from log**: removes history rows from the review page only. Nothing in Outlook changes and the job keeps what it
   already decided. The rows disappear at once and are removed from the files by the next prune.
@@ -177,7 +178,7 @@ in `actions.jsonl`.
 Tick rows (the header box ticks the page; the selection bar appears once something is ticked), open **Actions ▾**, and choose:
 teach as spam or not spam, restore to Junk or Inbox, allowlist address or domain, or delete from log. A confirmation page shows how
 many of the selected rows the action fits; the rest are skipped and listed with the reason, one failure does not stop the others,
-and a message selected twice is acted on once. Teaching runs one message at a time, so a large selection takes a while. At most
+and a message selected twice is acted on once (an allowlist entry is written once per sender or domain, but every selected message in Deleted Items or quarantine is moved back to Junk). Teaching runs one message at a time, so a large selection takes a while. At most
 200 rows per batch; ticks reset when the page reloads. After a batch you return to your filtered and sorted view.
 
 **Delete all N matching…** (in the bar above the table) removes every row the current filter matches, or the whole log when there
@@ -222,7 +223,7 @@ You can also train the filter from inside Outlook. Apply one of these categories
 quarantine folder, and the next pass does the same thing as the matching review-page action, then swaps the category for a green
 `✓` marker:
 
-- `Spam` / `Not Spam`: teach Bayes. `Allow Sender` / `Allow Domain`: allowlist. `Restore to Junk`: move it back (and keep it).
+- `Spam` / `Not Spam`: teach Bayes. `Allow Sender` / `Allow Domain`: allowlist, and move the message back to Junk (and keep it) if it is in Deleted Items or the quarantine folder. `Restore to Junk`: move it back (and keep it).
 - `Conflict` (two action categories) and `Failure` (the action failed; remove it to retry) are red and never act.
 - `Deleted ✓` is put on every message the job moves to Deleted Items, so they are easy to find there.
 
